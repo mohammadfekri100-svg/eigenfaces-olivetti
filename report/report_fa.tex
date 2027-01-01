@@ -1,0 +1,330 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{xepersian}
+
+\settextfont{XB Zar}
+\setlatintextfont{Times New Roman}
+
+\newcommand{\ir}[1]{\lr{#1}}
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    \vspace*{0.5cm}
+    \IfFileExists{figures/double.png}{\includegraphics[height=2.8cm]{figures/double.png}}{}
+
+    \vspace{1.7cm}
+    {\LARGE\textbf{مبانی ریاضی و تحلیل تجربی الگوریتم‌های \ir{Eigenfaces} و \ir{Fisherfaces}}}\\[0.45cm]
+    {\Large\textbf{برای بازشناسی چهره در حالت مجموعه بسته و مجموعه باز}}\\[0.5cm]
+    {\large\ir{Mathematical Foundations and Experimental Analysis of Eigenfaces and Fisherfaces for Closed-Set and Open-Set Face Recognition}}
+
+    \vspace{1.1cm}
+    \rule{0.78\textwidth}{0.5pt}
+
+    \vspace{1.1cm}
+    {\large\textbf{نگارنده:} محمدرضا فکری}\\[0.35cm]
+    {\normalsize شماره دانشجویی: \ir{810805040}}\\[0.35cm]
+    {\normalsize تاریخ: \today}
+
+    \vfill
+    \IfFileExists{figures/fekri.jpg}{\includegraphics[height=2.4cm]{figures/fekri.jpg}}{}
+    \vspace*{0.5cm}
+\end{titlepage}
+
+\begin{abstract}
+در این گزارش، الگوریتم کلاسیک \ir{Eigenfaces (PCA)} و توسعه نظارت‌شده آن یعنی \ir{Fisherfaces (PCA + Regularized LDA)} بر روی مجموعه داده \ir{AT\&T/ORL (Olivetti Faces)} پیاده‌سازی و از منظر جبر خطی عددی، اعتبار آماری و محدودیت‌های عملی ارزیابی شده‌اند. با بهره‌گیری از \textbf{ترفند ماتریس کوچک (\ir{Small-Matrix Trick})} و حذف مقادیر ویژه نزدیک صفر، بردارهای ویژه ماتریس کوواریانس $4096 \times 4096$ از طریق ماتریس گرام $280 \times 280$ با پیچیدگی کل $\mathcal{O}(dN^2 + N^3)$ استخراج شدند. نتایج بنچمارک منصفانه نشان می‌دهد که خط لوله کامل ترفند ماتریس کوچک ($41.81\;\mathrm{ms}$ و $9.39\;\mathrm{MiB}$ حافظه) حدود $4.1$ برابر سریع‌تر از \ir{Economy SVD} و بیش از $550$ برابر سریع‌تر از تجزیه مستقیم ماتریس کوواریانس است. به منظور حذف کامل نشتی اطلاعات (\ir{Data Leakage}) و سوگیری انتخاب (\ir{Selection Bias})، پروتکل \textbf{\ir{Nested 5-Fold Stratified Cross-Validation}} اجرا شد که در آن \ir{Standard PCA} به دقت $93.75\% \pm 1.98\%$، \ir{Regularized Whitened PCA} به دقت $95.50\% \pm 1.90\%$ و \ir{Fisherfaces} به دقت \textbf{$99.25\% \pm 1.12\%$} دست یافتند. آزمون \ir{Exact McNemar} با اصلاح \ir{Holm} برتری \ir{Fisherfaces} را در این مجموعه داده تأیید کرد ($p_{\text{holm}} = 3.15 \times 10^{-5}$). در نهایت، یک سیستم سه‌حالته مجموعه باز (\ir{Open-Set}) مبتنی بر \ir{DFFS} و \ir{DIFS}، تحلیل تاب‌آوری در برابر تغییر نور، نویز و وضوح، و محدودیت‌های روش‌شناختی ارائه شده است.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{مقدمه و معرفی مجموعه داده}
+تصاویر دیجیتال دارای ابعاد بسیار بالا هستند و پردازش مستقیم آن‌ها در فضای پیکسل‌ها هم از نظر محاسباتی پرهزینه است و هم تحت تأثیر همبستگی شدید پیکسل‌های مجاور و نویز قرار دارد. در این مطالعه از مجموعه داده \ir{Olivetti Faces} (دسترسی از طریق \ir{sklearn.datasets.fetch\_olivetti\_faces}) شامل $400$ تصویر خاکستری $64 \times 64$ پیکسل ($d = 4096$) از $40$ فرد مختلف (هر فرد $10$ تصویر) استفاده شده است.
+
+\IfFileExists{figures/sample_identities.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/sample_identities.png}
+    \caption{نمونه‌ای از $10$ فرد نخست در مجموعه داده \ir{Olivetti Faces} به همراه شناسه آن‌ها.}
+    \label{fig:samples}
+\end{figure}
+}{}
+
+\section{مبانی ریاضی \ir{PCA} و ترفند ماتریس کوچک}
+هر تصویر به بردار ستونی $\mathbf{x}_i \in \mathbb{R}^{d}$ ($d = 4096$) تبدیل می‌شود. بر روی مجموعه آموزش ($N$ تصویر)، چهره میانگین برابر $\boldsymbol{\mu} = \frac{1}{N} \sum_{i=1}^{N} \mathbf{x}_i$ و ماتریس داده‌های مرکزسازی‌شده به صورت $A = [\mathbf{x}_1 - \boldsymbol{\mu}, \dots, \mathbf{x}_N - \boldsymbol{\mu}] \in \mathbb{R}^{d \times N}$ تعریف می‌شود.
+
+\IfFileExists{figures/mean_face.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.32\textwidth]{figures/mean_face.png}
+    \caption{چهره میانگین ($\boldsymbol{\mu}$) محاسبه‌شده صرفاً از روی داده‌های آموزش.}
+    \label{fig:mean_face}
+\end{figure}
+}{}
+
+هدف \ir{PCA} بیشینه‌سازی واریانس تصویر داده‌ها روی بردارهای یکه متعامد است که به مسئله مقدار ویژه ماتریس کوواریانس $C = \frac{1}{N-1} A A^\top \in \mathbb{R}^{4096 \times 4096}$ منجر می‌شود:
+\begin{equation}
+    C \mathbf{u}_i = \lambda_i \mathbf{u}_i.
+\end{equation}
+از آنجا که $N \ll d$، به جای تشکیل مستقیم $C$ (با هزینه $\mathcal{O}(d^3)$)، ماتریس گرام کوچک $L = \frac{1}{N-1} A^\top A \in \mathbb{R}^{N \times N}$ تشکیل می‌شود. اگر $L \mathbf{v}_i = \lambda_i \mathbf{v}_i$ باشد، با ضرب چپ در $A$ داریم:
+\begin{equation}
+    C (A \mathbf{v}_i) = \lambda_i (A \mathbf{v}_i) \implies \mathbf{u}_i = \frac{A \mathbf{v}_i}{\|A \mathbf{v}_i\|_2}.
+\end{equation}
+برای پایداری عددی (به‌ویژه در \ir{Whitening})، مقادیر ویژه کوچک‌تر از آستانه $\mathrm{tol} = \max(\lambda_1, 1) \times 10^{-12}$ حذف می‌شوند تا رتبه عددی واقعی ماتریس حفظ شود. پیچیدگی کل این روش با احتساب ساخت ماتریس گرام ($\mathcal{O}(dN^2)$) و تجزیه طیفی ($\mathcal{O}(N^3)$) برابر با $\mathcal{O}(dN^2 + N^3)$ است.
+
+\section{تحلیل واریانس، الگوهای بصری و بازسازی چهره}
+در تقسیم پایه $70\%/30\%$ ($N_{\text{train}}=280$)، $k = 59$ مؤلفه نخست برابر با \textbf{$90.05\%$} و $k = 104$ مؤلفه برابر با \textbf{$95.03\%$} از واریانس مجموعه آموزش را توضیح می‌دهند.
+
+\IfFileExists{figures/explained_variance.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/explained_variance.png}
+    \caption{واریانس تجمعی توضیح‌داده‌شده بر حسب تعداد \ir{Eigenfaces} ($k$).}
+    \label{fig:evr}
+\end{figure}
+}{}
+
+\IfFileExists{figures/top_eigenfaces.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/top_eigenfaces.png}
+    \caption{دوازده \ir{Eigenface} برتر. توجه شود که \ir{PCA} صرفاً جهت‌های بیشترین واریانس را استخراج می‌کند و مؤلفه‌های بالاتر الزاماً معنای هویتی خالص ندارند.}
+    \label{fig:eigenfaces}
+\end{figure}
+}{}
+
+با تصویر کردن چهره روی زیرفضای $k$-بعدی ($\mathbf{w} = U_k^\top (\mathbf{x} - \boldsymbol{\mu})$) و بازسازی آن ($\hat{\mathbf{x}} = \boldsymbol{\mu} + U_k \mathbf{w}$)، شکل~\ref{fig:reconstructions} روند بهبود کیفیت بازسازی را با افزایش $k$ نشان می‌دهد.
+
+\IfFileExists{figures/reconstructions.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/reconstructions.png}
+    \caption{بازسازی سه تصویر تست با $k \in \{10, 30, 59, 104, 200\}$.}
+    \label{fig:reconstructions}
+\end{figure}
+}{}
+
+\section{نتایج مقدماتی مجموعه بسته (\ir{Preliminary Closed-Set Results})}
+در ارزیابی اولیه با طبقه‌بند \ir{1-NN} (فاصله اقلیدسی)، اثر نسبت تقسیم داده‌ها بررسی شد (جدول~\ref{tab:splits}). همچنین مقایسه تعداد همسایه‌ها روی \ir{5-Fold CV} در فضای \ir{Whitened PCA} ($k=20$) نشان داد که \ir{1-NN} ($94.25\% \pm 1.68\%$) نسبت به \ir{3-NN} ($89.50\% \pm 2.09\%$) و \ir{5-NN} ($88.00\% \pm 3.26\%$) برتری دارد، زیرا تعداد نمونه‌های آموزشی هر فرد کم است.
+
+\begin{table}[H]
+    \centering
+    \caption{نتایج مقدماتی دقت بازشناسی \ir{1-NN} در نسبت‌های مختلف تقسیم آموزش/تست (تک‌اجرا).}
+    \label{tab:splits}
+    \begin{tabular}{@{}lcccc@{}}
+        \toprule
+        \textbf{نسبت آموزش / تست} & \textbf{بهترین دقت} & \textbf{بهترین $k$} & \textbf{دقت در $k=59$} & \textbf{دقت در $k=104$} \\
+        \midrule
+        $50\% / 50\%$ & $87.50\%$ & $80$ & $87.00\%$ & $87.50\%$ \\
+        $60\% / 40\%$ & $90.00\%$ & $59$ & $90.00\%$ & $90.00\%$ \\
+        \textbf{$70\% / 30\%$} & \textbf{$93.33\%$} & \textbf{$59$} & \textbf{$93.33\%$} & $92.50\%$ \\
+        $80\% / 20\%$ & $92.50\%$ & $59$ & $92.50\%$ & $92.50\%$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\IfFileExists{figures/accuracy_vs_k_splits.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.80\textwidth]{figures/accuracy_vs_k_splits.png}
+    \caption{دقت بازشناسی \ir{1-NN} بر حسب $k$ در نسبت‌های مختلف تقسیم داده‌ها.}
+    \label{fig:accuracy_splits}
+\end{figure}
+}{}
+
+برای سنجش پایداری نسبت به تقسیم تصادفی، آزمایش روی $20$ تقسیم لایه‌ای تصادفی ($70\%/30\%$ در $k=104$) تکرار شد که میانگین و انحراف معیار بین $20$ اجرا عبارت بود از: دقت کل $92.25\% \pm 2.31\%$، \ir{Macro Precision} برابر $93.74\% \pm 2.23\%$، \ir{Macro Recall} برابر $92.25\% \pm 2.31\%$ و \ir{Macro F1} برابر $91.80\% \pm 2.51\%$. پرتکرارترین خطاهای تجمیعی مربوط به جفت‌های $\text{ID } 0 \to 39$ ($10$ بار)، $\text{ID } 3 \to 12$ ($10$ بار) و $\text{ID } 4 \to 39$ ($9$ بار) بودند.
+
+\IfFileExists{figures/confusion_matrix.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.66\textwidth]{figures/confusion_matrix.png}
+    \caption{ماتریس درهم‌ریختگی تجمیعی روی $20$ تقسیم تصادفی ($40$ هویت، $k=104$).}
+\end{figure}
+}{}
+
+\IfFileExists{figures/misclassifications.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.62\textwidth]{figures/misclassifications.png}
+    \caption{نمونه‌هایی از خطاهای طبقه‌بندی در $k = 59$.}
+    \label{fig:errors}
+\end{figure}
+}{}
+
+\section{ارزیابی بدون نشتی (\ir{Nested CV})، \ir{Whitening} و \ir{Fisherfaces}}
+
+\subsection{فرمول‌بندی \ir{Regularized Whitening} و \ir{Fisherfaces}}
+برای متعادل‌سازی واریانس مؤلفه‌های \ir{PCA} بدون تقویت بیش‌ازحد نویز، از \textbf{\ir{Regularized Whitening}} مقیاس‌پذیر استفاده شد:
+\begin{equation}
+    z_i = \frac{w_i}{\sqrt{\lambda_i + \epsilon \lambda_1}}.
+\end{equation}
+همچنین برای غلبه بر ماهیت نظارت‌نشده \ir{PCA}، الگوریتم \textbf{\ir{Fisherfaces (PCA + Regularized LDA)}} پیاده‌سازی شد. پس از کاهش ابعاد اولیه با \ir{PCA} (با رعایت $d_{\text{PCA}} = 120 \le N - C$)، ماتریس پراکندگی درون‌کلاسی به‌صورت مقیاس‌پذیر منظم شد:
+\begin{equation}
+    S_W^{(\alpha)} = S_W + \alpha \frac{\operatorname{Tr}(S_W)}{d_{\text{PCA}}} I,
+\end{equation}
+و مسئله مقدار ویژه تعمیم‌یافته متقارن $S_B \mathbf{w} = \lambda S_W^{(\alpha)} \mathbf{w}$ مستقیماً با \ir{scipy.linalg.eigh} حل گردید تا حداکثر $C - 1 = 39$ جهت تفکیک‌کننده استخراج شود.
+
+\subsection{نتایج \ir{Nested 5-Fold Stratified CV} و آزمون \ir{Exact McNemar}}
+برای حذف کامل \ir{Selection Bias}، تمام مراحل آموزش و انتخاب ابرپارامترها ($k$، $\epsilon$ و $\alpha$) در حلقه درونی (\ir{Inner 4-Fold}) و ارزیابی نهایی صرفاً روی \ir{Outer Test Fold} انجام شد (جدول~\ref{tab:nested}).
+
+\begin{table}[H]
+    \centering
+    \caption{نتایج نهایی \ir{Nested 5-Fold Stratified CV} (کاملاً بدون نشتی و سوگیری انتخاب).}
+    \label{tab:nested}
+    \begin{tabular}{@{}lcc@{}}
+        \toprule
+        \textbf{الگوریتم} & \textbf{دقت کل \ir{OOF}} & \textbf{میانگین $\pm$ انحراف معیار \ir{Outer-Fold}} \\
+        \midrule
+        \ir{Standard PCA (1-NN)} & $93.75\%$ & $93.75\% \pm 1.98\%$ \\
+        \ir{Regularized Whitened PCA (1-NN)} & $95.50\%$ & $95.50\% \pm 1.90\%$ \\
+        \textbf{\ir{Fisherfaces (PCA + Reg. LDA, 1-NN)}} & \textbf{$99.25\%$} & \textbf{$99.25\% \pm 1.12\%$} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \caption{آزمون \ir{Exact McNemar} با اصلاح \ir{Holm} روی پیش‌بینی‌های \ir{OOF} (تحلیل مکمل به دلیل همبستگی تصاویر هر فرد).}
+    \label{tab:mcnemar}
+    \begin{tabular}{@{}lcccc@{}}
+        \toprule
+        \textbf{مقایسه زوجی ($A$ در برابر $B$)} & $n_{10}$ ($A$ درست) & $n_{01}$ ($B$ درست) & $p_{\text{exact}}$ & $p_{\text{holm}}$ \\
+        \midrule
+        \ir{Reg-Whitened vs. PCA} & $5$ & $12$ & $0.1435$ & $0.1435$ \\
+        \textbf{\ir{Fisherfaces vs. PCA}} & $2$ & $24$ & $1.049 \times 10^{-5}$ & \textbf{$3.147 \times 10^{-5}$} \\
+        \textbf{\ir{Fisherfaces vs. Reg-Whitened}} & $1$ & $16$ & $2.747 \times 10^{-4}$ & \textbf{$5.493 \times 10^{-4}$} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\IfFileExists{figures/cv_whitening_comparison.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/cv_whitening_comparison.png}
+    \caption{مقایسه مقدماتی \ir{5-Fold CV} برای \ir{PCA} عادی و \ir{Whitened PCA} بر حسب $k$.}
+\end{figure}
+}{}
+
+\IfFileExists{figures/fisherfaces_vs_eigenfaces.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{figures/fisherfaces_vs_eigenfaces.png}
+    \caption{مقایسه عملکرد \ir{Eigenfaces} (عادی و \ir{Whitened}) در برابر \ir{Fisherfaces}.}
+\end{figure}
+}{}
+
+نتایج نشان می‌دهد که در این مجموعه داده و تحت پروتکل ارزیابی‌شده، \ir{Fisherfaces} به‌طور معناداری بهتر از هر دو نسخه \ir{PCA} عمل کرده است؛ در حالی که بهبود $1.75$ واحد درصدی \ir{Regularized Whitening} نسبت به \ir{Standard PCA} از نظر آماری معنادار نیست ($p_{\text{holm}} = 0.1435$).
+
+\section{سیستم سه‌حالته مجموعه باز (\ir{Open-Set Recognition})}
+با حذف کامل $8$ فرد از مجموعه آموزش و کالیبراسیون آستانه‌ها صرفاً بر روی مجموعه اعتبارسنجی (\ir{Validation})، یک سیستم تصمیم‌گیری سه‌حالته طراحی شد: (۱) رد ورودی غیرچهره با $\mathrm{DFFS} > 7.91$، (۲) رد هویت ناشناس با $\mathrm{DIFS} > 5.303$ (نقطه \ir{Val EER} برابر $17.34\%$)، و (۳) شناسایی هویت شناخته‌شده.
+
+\begin{table}[H]
+    \centering
+    \caption{عملکرد سیستم سه‌حالته \ir{Open-Set} روی مجموعه تست دیده‌نشده.}
+    \label{tab:openset_3state}
+    \begin{tabular}{@{}lc@{}}
+        \toprule
+        \textbf{معیار ارزیابی} & \textbf{مقدار} \\
+        \midrule
+        نرخ خطای برابر روی اعتبارسنجی (\ir{Val EER}) & $17.34\%$ (در $\tau_{\text{DIFS}} = 5.303$) \\
+        سطح زیر منحنی \ir{ROC} روی تست (\ir{Test AUROC - DIFS}) & $0.9000$ \\
+        نرخ پذیرش اشتباه افراد ناشناس (\ir{Test FAR}) & $12.50\%$ \\
+        نرخ رد اشتباه افراد شناخته‌شده (\ir{Test FRR}) & $25.00\%$ \\
+        نرخ رد نمونه‌های نویز یکنواخت مصنوعی (\ir{DFFS} $> 7.91$) & $100.00\%$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\noindent\textbf{نکته علمی:} نتیجه $100\%$ معیار \ir{DFFS} صرفاً بر روی نمونه‌های \emph{نویز یکنواخت مصنوعی} ارزیابی‌شده به دست آمده و نباید به عنوان عملکرد عمومی تشخیص هر تصویر غیرچهره طبیعی تفسیر شود.
+
+\IfFileExists{figures/unknown_identity_distances.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/unknown_identity_distances.png}
+    \caption{توزیع \ir{DIFS} و \ir{DFFS} برای افراد شناخته‌شده و هویت‌های دیده‌نشده.}
+    \label{fig:openset}
+\end{figure}
+}{}
+
+\IfFileExists{figures/openset_far_frr_eer.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{figures/openset_far_frr_eer.png}
+    \caption{کالیبراسیون آستانه \ir{DIFS} و نقطه \ir{EER} روی داده‌های اعتبارسنجی.}
+\end{figure}
+}{}
+
+\section{تحلیل تاب‌آوری (\ir{Robustness}) و بنچمارک محاسباتی}
+
+\subsection{تاب‌آوری در برابر تغییر روشنایی، نویز و وضوح ($k=59$)}
+بر روی تقسیم ثابت با $k=59$ (برگزیده از \ir{Nested CV}، دقت پایه $93.33\%$):
+\begin{itemize}
+    \item \textbf{تغییر روشنایی افزایشی ($I + b$):} حساسیت بسیار شدید؛ در $b = -0.15$ دقت به $15.00\%$، در $b = +0.15$ به $14.17\%$ و در $b = +0.30$ به $2.50\%$ سقوط کرد.
+    \item \textbf{نویز گاوسی ($5$ \ir{Seed} مستقل):} مقاومت بسیار بالا؛ تا $\sigma = 0.06$ دقت روی $93.33\% \pm 0.00\%$ ثابت ماند و در $\sigma = 0.15$ تنها به $92.50\% \pm 0.59\%$ رسید.
+    \item \textbf{کاهش وضوح با \ir{Anti-Aliasing}:} در $32 \times 32$ بدون افت ($93.33\%$) و در $16 \times 16$ برابر با $89.17\%$.
+\end{itemize}
+
+\IfFileExists{figures/robustness_analysis.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/robustness_analysis.png}
+    \caption{تحلیل تاب‌آوری \ir{Eigenfaces} ($k=59$) در برابر تغییر روشنایی، نویز گاوسی ($5$ \ir{Seed}) و کاهش وضوح با \ir{Anti-Aliasing}.}
+\end{figure}
+}{}
+
+\subsection{بنچمارک منصفانه زمان اجرا و حافظه}
+آزمایش روی محیط \ir{Python 3.13.18 / NumPy 2.4.6 / SciPy 1.16.3} ($2$ هسته \ir{CPU}، ماتریس $A \in \mathbb{R}^{4096 \times 280}$) پس از \ir{Warm-up} و در $7$ تکرار انجام شد (جدول~\ref{tab:bench}).
+
+\begin{table}[H]
+    \centering
+    \caption{مقایسه زمان اجرای کل خط لوله و اوج مصرف حافظه (\ir{Peak Traced Memory}).}
+    \label{tab:bench}
+    \begin{tabular}{@{}lcc@{}}
+        \toprule
+        \textbf{روش} & \textbf{زمان کل (میلی‌ثانیه)} & \textbf{اوج حافظه (\ir{MiB})} \\
+        \midrule
+        \textbf{\ir{Small-Matrix Trick (Full Pipeline)}} & \textbf{$41.81\;\mathrm{ms}$} (ساخت $14.90$ + حل و نگاشت $26.91$) & \textbf{$9.39\;\mathrm{MiB}$} \\
+        \ir{Economy SVD} & $170.55 \pm 17.35\;\mathrm{ms}$ & $18.10\;\mathrm{MiB}$ \\
+        \ir{Full Covariance ($4096 \times 4096$)} & $23162.53\;\mathrm{ms}$ (ساخت $283.33$ + حل $22879.20$) & $320.03\;\mathrm{MiB}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\IfFileExists{figures/runtime_benchmark.png}{
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/runtime_benchmark.png}
+    \caption{مقایسه زمان اجرای کل (مقیاس لگاریتمی) و اوج مصرف حافظه بین سه روش.}
+\end{figure}
+}{}
+
+\section{تحلیل مفهومی نشتی اطلاعات و محدودیت‌های پژوهش (\ir{Limitations})}
+\textbf{نشتی اطلاعات (\ir{Data Leakage})} زمانی رخ می‌دهد که داده‌های تست در محاسبه میانگین، استخراج بردارهای ویژه یا انتخاب ابرپارامترهایی نظیر $k$ و آستانه‌ها دخالت داشته باشند. در این پروژه با جداسازی کامل مجموعه آموزش در هر \ir{Fold} و اجرای \ir{Nested CV}، این نشتی برطرف شد. با این حال، محدودیت‌های زیر باید در تفسیر نتایج لحاظ شوند:
+\begin{enumerate}
+    \item \textbf{اندازه کوچک دیتاست:} مجموعه \ir{Olivetti} تنها شامل $40$ هویت و $400$ تصویر است و برتری یک الگوریتم در آن قابل تعمیم قطعی به جمعیت‌های بزرگ نیست.
+    \item \textbf{شرایط کنترل‌شده تصویربرداری:} تصاویر در محیط نسبتاً یکنواخت ثبت شده‌اند.
+    \item \textbf{فرض زیرفضای خطی:} هر دو روش \ir{PCA} و \ir{LDA} صرفاً نگاشت‌های خطی هستند و تغییرات غیرخطی شدید زاویه را مدل نمی‌کنند.
+    \item \textbf{حساسیت شدید به نورپردازی:} همان‌گونه که در بخش تاب‌آوری اثبات شد، تغییر ساده روشنایی دقت را به‌شدت تخریب می‌کند.
+    \item \textbf{همبستگی نمونه‌های یک فرد:} در آزمون \ir{McNemar}، تصاویر متعلق به یک شخص کاملاً مستقل از هم نیستند؛ لذا این آزمون به عنوان تحلیل مکمل گزارش شده است.
+    \item \textbf{ارزیابی مصنوعی غیرچهره:} رد $100\%$ نویز یکنواخت نماینده تمام تصاویر غیرچهره طبیعی نیست.
+    \item \textbf{وابستگی \ir{Open-Set} به توزیع:} فاصله \ir{EER} اعتبارسنجی ($17.34\%$) با \ir{FAR/FRR} تست ($12.5\% / 25\%$) نشان‌دهنده حساسیت آستانه به توزیع افراد جدید است.
+\end{enumerate}
+
+\section{نتیجه‌گیری}
+این مطالعه نشان داد که ترفند ماتریس کوچک در عمل نیز بیش از $550$ برابر سریع‌تر از تجزیه مستقیم کوواریانس و $4.1$ برابر سریع‌تر از \ir{Economy SVD} است. تحت پروتکل بدون نشتی \ir{Nested 5-Fold CV}، الگوریتم \ir{Fisherfaces} با دقت $99.25\% \pm 1.12\%$ عملکردی به‌مراتب برتر از \ir{Eigenfaces} ($93.75\%$) ارائه داد، در حالی که آزمون تاب‌آوری حساسیت شدید به نور و مقاومت بالای زیرفضای \ir{PCA} در برابر نویز گاوسی را آشکار ساخت.
+
+\begin{thebibliography}{9}
+\bibitem{turk1991}
+\ir{M. Turk and A. Pentland, ``Eigenfaces for Recognition,'' \emph{Journal of Cognitive Neuroscience}, vol. 3, no. 1, pp. 71--86, 1991.}
+\bibitem{belhumeur1997}
+\ir{P. N. Belhumeur, J. P. Hespanha, and D. J. Kriegman, ``Eigenfaces vs. Fisherfaces: Recognition Using Class Specific Linear Projection,'' \emph{IEEE Trans. PAMI}, vol. 19, no. 7, pp. 711--720, 1997.}
+\end{thebibliography}
+
+\end{document}
