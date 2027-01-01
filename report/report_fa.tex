@@ -5,7 +5,7 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{float}
-\usepackage{hyperref}
+\usepackage[hidelinks]{hyperref}
 \usepackage{xepersian}
 
 \settextfont{XB Zar}
@@ -172,11 +172,11 @@
 و مسئله مقدار ویژه تعمیم‌یافته متقارن $S_B \mathbf{w} = \lambda S_W^{(\alpha)} \mathbf{w}$ مستقیماً با \ir{scipy.linalg.eigh} حل گردید تا حداکثر $C - 1 = 39$ جهت تفکیک‌کننده استخراج شود.
 
 \subsection{نتایج \ir{Nested 5-Fold Stratified CV} و آزمون \ir{Exact McNemar}}
-برای حذف کامل \ir{Selection Bias}، تمام مراحل آموزش و انتخاب ابرپارامترها ($k$، $\epsilon$ و $\alpha$) در حلقه درونی (\ir{Inner 4-Fold}) و ارزیابی نهایی صرفاً روی \ir{Outer Test Fold} انجام شد (جدول~\ref{tab:nested}).
+برای کاهش سوگیری انتخاب ابرپارامترها (\ir{Reduced Selection Bias})؛ مقدار $d_{\text{PCA}}=120$ پیش از ارزیابی ثابت در نظر گرفته شده است، تمام مراحل آموزش و انتخاب ابرپارامترها ($k$، $\epsilon$ و $\alpha$) در حلقه درونی (\ir{Inner 4-Fold}) و ارزیابی نهایی صرفاً روی \ir{Outer Test Fold} انجام شد (جدول~\ref{tab:nested}).
 
 \begin{table}[H]
     \centering
-    \caption{نتایج نهایی \ir{Nested 5-Fold Stratified CV} (کاملاً بدون نشتی و سوگیری انتخاب).}
+    \caption{نتایج نهایی \ir{Nested 5-Fold Stratified CV} (کاهش سوگیری انتخاب ابرپارامترها؛ میانگین و انحراف معیار بین ۵ لایه است و نه فاصله اطمینان ۹۵٪).}
     \label{tab:nested}
     \begin{tabular}{@{}lcc@{}}
         \toprule
@@ -191,7 +191,7 @@
 
 \begin{table}[H]
     \centering
-    \caption{آزمون \ir{Exact McNemar} با اصلاح \ir{Holm} روی پیش‌بینی‌های \ir{OOF} (تحلیل مکمل به دلیل همبستگی تصاویر هر فرد).}
+    \caption{آزمون \ir{Exact McNemar} با اصلاح \ir{Holm} روی پیش‌بینی‌های \ir{OOF} (تحلیل مکمل؛ مقادیر $p$ اسمی به دلیل همبستگی درون‌فردی تصاویر و هم‌پوشانی داده‌های آموزشی \ir{CV} باید با احتیاط تفسیر شوند).}
     \label{tab:mcnemar}
     \begin{tabular}{@{}lcccc@{}}
         \toprule
@@ -223,7 +223,7 @@
 نتایج نشان می‌دهد که در این مجموعه داده و تحت پروتکل ارزیابی‌شده، \ir{Fisherfaces} به‌طور معناداری بهتر از هر دو نسخه \ir{PCA} عمل کرده است؛ در حالی که بهبود $1.75$ واحد درصدی \ir{Regularized Whitening} نسبت به \ir{Standard PCA} از نظر آماری معنادار نیست ($p_{\text{holm}} = 0.1435$).
 
 \section{سیستم سه‌حالته مجموعه باز (\ir{Open-Set Recognition})}
-با حذف کامل $8$ فرد از مجموعه آموزش و کالیبراسیون آستانه‌ها صرفاً بر روی مجموعه اعتبارسنجی (\ir{Validation})، یک سیستم تصمیم‌گیری سه‌حالته طراحی شد: (۱) رد ورودی غیرچهره با $\mathrm{DFFS} > 7.91$، (۲) رد هویت ناشناس با $\mathrm{DIFS} > 5.303$ (نقطه \ir{Val EER} برابر $17.34\%$)، و (۳) شناسایی هویت شناخته‌شده.
+با حذف کامل $8$ فرد ($80$ تصویر: $40$ \ir{Impostor} اعتبارسنجی و $40$ \ir{Impostor} تست) و تقسیم $32$ فرد شناخته‌شده ($320$ تصویر) به $192$ آموزش، $64$ \ir{Genuine} اعتبارسنجی و $64$ \ir{Genuine} تست، آستانه‌ها صرفاً روی \ir{Validation} کالیبره و روی \ir{Test} بدون تغییر اعمال شدند: یک سیستم تصمیم‌گیری سه‌حالته طراحی شد: (۱) رد ورودی غیرچهره با $\mathrm{DFFS} > 7.91$، (۲) رد هویت ناشناس با $\mathrm{DIFS} > 5.303$ (نقطه \ir{Val EER} برابر $17.34\%$)، و (۳) شناسایی هویت شناخته‌شده.
 
 \begin{table}[H]
     \centering
@@ -264,9 +264,9 @@
 \section{تحلیل تاب‌آوری (\ir{Robustness}) و بنچمارک محاسباتی}
 
 \subsection{تاب‌آوری در برابر تغییر روشنایی، نویز و وضوح ($k=59$)}
-بر روی تقسیم ثابت با $k=59$ (برگزیده از \ir{Nested CV}، دقت پایه $93.33\%$):
+بر روی یک تقسیم مستقل $70\%/30\%$ (جدا از \ir{Nested CV}، دقت پایه $93.33\%$) با مقدار ثابت $k=59$ (میانه مقادیر برگزیده در \ir{Inner CV} یعنی $[59,59,59,150,104]$؛ تصاویر کاهش‌وضوح‌یافته با \ir{Anti-Aliasing} کوچک و با درون‌یابی خطی به $64\times64$ بازگردانده شدند):
 \begin{itemize}
-    \item \textbf{تغییر روشنایی افزایشی ($I + b$):} حساسیت بسیار شدید؛ در $b = -0.15$ دقت به $15.00\%$، در $b = +0.15$ به $14.17\%$ و در $b = +0.30$ به $2.50\%$ سقوط کرد.
+    \item \textbf{تغییر روشنایی افزایشی مصنوعی ($I + b$، نه شبیه‌سازی نورپردازی فیزیکی واقعی):} حساسیت بسیار شدید؛ در $b = -0.15$ دقت به $15.00\%$، در $b = +0.15$ به $14.17\%$ و در $b = +0.30$ به $2.50\%$ سقوط کرد.
     \item \textbf{نویز گاوسی ($5$ \ir{Seed} مستقل):} مقاومت بسیار بالا؛ تا $\sigma = 0.06$ دقت روی $93.33\% \pm 0.00\%$ ثابت ماند و در $\sigma = 0.15$ تنها به $92.50\% \pm 0.59\%$ رسید.
     \item \textbf{کاهش وضوح با \ir{Anti-Aliasing}:} در $32 \times 32$ بدون افت ($93.33\%$) و در $16 \times 16$ برابر با $89.17\%$.
 \end{itemize}
@@ -284,7 +284,7 @@
 
 \begin{table}[H]
     \centering
-    \caption{مقایسه زمان اجرای کل خط لوله و اوج مصرف حافظه (\ir{Peak Traced Memory}).}
+    \caption{مقایسه زمان اجرای کل خط لوله و اوج حافظه ردیابی‌شده پایتون (\ir{Peak Python-Traced Memory} با \ir{tracemalloc}؛ حافظه بومی \ir{BLAS/C} را به‌طور کامل شامل نمی‌شود).}
     \label{tab:bench}
     \begin{tabular}{@{}lcc@{}}
         \toprule
